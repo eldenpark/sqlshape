@@ -304,6 +304,11 @@ fn split_line(line: &str, state: &mut State) -> Vec<String> {
         }
     }
     let indent = leading_spaces(&line);
+    // Items split off a line its clause keyword opens go under the keyword,
+    // 4 in (`FROM a,` then `    b`); a line of items keeps its own indent.
+    let upper: Vec<char> = line.to_uppercase().chars().collect();
+    let opens_clause = PRIMARY_KEYWORDS.iter().any(|k| keyword_at(&upper, indent.len(), k));
+    let continued = if opens_clause { format!("{indent}    ") } else { indent.clone() };
     let head: String = line.trim_start().to_uppercase().chars().take(8).collect();
     let exempt = head == "ORDER BY" || head == "GROUP BY";
     let c: Vec<char> = line.chars().collect();
@@ -355,7 +360,7 @@ fn split_line(line: &str, state: &mut State) -> Vec<String> {
                     pieces.push(std::mem::take(&mut cur));
                     cur = match state.opened.last() {
                         Some(Some(base)) if in_list => format!("{base}    "),
-                        _ => indent.clone(),
+                        _ => continued.clone(),
                     };
                     i = skip_spaces(&c, i + 1);
                     continue;

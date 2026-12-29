@@ -71,3 +71,17 @@ fn a_comment_after_the_comma_is_still_one_item() {
 fn keywords_are_found_in_any_case() {
     assert_eq!(check_sql("select id, name\nfrom t"), [(1, keyword_holds("SELECT"))]);
 }
+
+#[test]
+fn items_split_off_a_clause_go_under_its_keyword() {
+    let want = "SELECT v.id\nFROM app.users u,\n    app.teams t\nWHERE u.team_id = t.id";
+    assert_eq!(refix_sql("SELECT v.id\nFROM app.users u, app.teams t\nWHERE u.team_id = t.id"), want);
+    let want = "DELETE FROM app.sessions s\nUSING app.users u\nWHERE s.user_id = u.id";
+    assert_eq!(refix_sql(want), want);
+}
+
+#[test]
+fn items_split_off_a_line_of_items_keep_its_indent() {
+    let want = "SELECT\n    id,\n    name,\n    kind\nFROM t";
+    assert_eq!(refix_sql("SELECT\n    id,\n    name, kind\nFROM t"), want);
+}
