@@ -37,10 +37,9 @@ or build a release from source with
 `cargo install --locked --git https://github.com/eldenpark/sqlshape --tag <tag>`,
 where `<tag>` is a release's, such as `v0.1.0`.
 
-In CI, pin a version: download that release's archive for the runner's
-platform, check it against its `.sha256` file, and run the binary inside. A
-new version may report or rewrite more than the last one, so upgrading is a
-change of its own.
+In CI, pin a version and its checksum: a new version may report or rewrite
+more than the last, so upgrading is a change of its own. A ready step is in
+[docs/ci.md](docs/ci.md).
 
 ## Getting started
 
@@ -62,8 +61,9 @@ it gains findings; rewrite the baseline when one comes down.
 
 ## Documentation
 
-- [docs/](docs/README.md): what sqlshape formats, and the convention it
-  enforces.
+- [docs/](docs/README.md): what sqlshape formats, the convention it enforces,
+  running it in CI and releasing it.
+- [CHANGELOG.md](CHANGELOG.md): what each release changes.
 
 ## License
 
