@@ -7,6 +7,16 @@ update your baseline in the same change.
 
 ## Unreleased
 
+**`check`'s output changes:** a script that reads its findings needs
+updating. What it reports, and the baseline, are the same.
+
+### Changed
+
+- Each finding names its rule, in brackets after the line number:
+  `src/db.rs:4: [one-item-per-line] multiple items on one line; ...`. The
+  names are stable, and each is a section of [docs/rules.md](docs/rules.md),
+  which shows what the rule reports and what `fix` does about it.
+
 ## 0.1.1 - 2026-12-29
 
 **`fix` rewrites more:** literals with a split list after a clause keyword

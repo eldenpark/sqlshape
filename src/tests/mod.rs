@@ -11,6 +11,7 @@
 //!   whose commas and keywords are never syntax.
 //! - `layout`: indentation, continuations, escapes, and what fix leaves alone.
 //! - `typescript`: template literals and interpolations.
+//! - `rules`: each finding's rule name, and docs/rules.md agreeing with them.
 //! - `promises`: the three promises fix makes, and realistic statements.
 //! - `gaps`: what it should do and does not yet, as ignored tests.
 //!
@@ -28,6 +29,7 @@ mod items;
 mod layout;
 mod promises;
 mod quoting;
+mod rules;
 mod typescript;
 
 use crate::quotes::Quote;

@@ -5,9 +5,40 @@ use crate::lists::Lists;
 use crate::quotes::Quote;
 use crate::scan::{self, KW_RE, Lang, Literal, has_top_level_comma};
 
+/// What a finding is about. Each name is printed with its finding and is
+/// the heading of its section in docs/rules.md: keep them stable, since a
+/// renamed rule breaks every link and script that names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Rule {
+    RawLiteral,
+    OneLine,
+    OpenerLine,
+    CloserLine,
+    OneItemPerLine,
+    KeywordAlone,
+}
+
+impl Rule {
+    #[cfg(test)]
+    pub const ALL: [Rule; 6] =
+        [Rule::RawLiteral, Rule::OneLine, Rule::OpenerLine, Rule::CloserLine, Rule::OneItemPerLine, Rule::KeywordAlone];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Rule::RawLiteral => "raw-literal",
+            Rule::OneLine => "one-line",
+            Rule::OpenerLine => "opener-line",
+            Rule::CloserLine => "closer-line",
+            Rule::OneItemPerLine => "one-item-per-line",
+            Rule::KeywordAlone => "keyword-alone",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Finding {
     pub line: usize,
+    pub rule: Rule,
     pub message: &'static str,
 }
 
@@ -40,20 +71,24 @@ fn check_literal(lit: &Literal, src: &str, lang: Lang, out: &mut Vec<Finding>) {
         return;
     }
     if lit.opener != expected_opener(lang) {
-        out.push(Finding { line, message: opener_advice(lang) });
+        out.push(Finding { line, rule: Rule::RawLiteral, message: opener_advice(lang) });
     }
     if !content.contains('\n') {
-        out.push(Finding { line, message: "single-line SQL; break it across lines (delimiters on their own lines)" });
+        out.push(Finding {
+            line,
+            rule: Rule::OneLine,
+            message: "single-line SQL; break it across lines (delimiters on their own lines)",
+        });
     } else {
         let (open, close) = match lang {
             Lang::Rust => ("open r##\" on its own line; SQL starts on the next", "close \"## on its own line, flush-left"),
             Lang::Ts => ("open ` on its own line; SQL starts on the next", "close ` on its own line, flush-left"),
         };
         if !content.starts_with('\n') && !content.starts_with("\r\n") {
-            out.push(Finding { line, message: open });
+            out.push(Finding { line, rule: Rule::OpenerLine, message: open });
         }
         if !content.ends_with('\n') {
-            out.push(Finding { line, message: close });
+            out.push(Finding { line, rule: Rule::CloserLine, message: close });
         }
     }
     if lang == Lang::Ts {
@@ -81,6 +116,7 @@ fn check_one_per_line(content: &str, base_line: usize, out: &mut Vec<Finding>) {
             if !rest.is_empty() && has_top_level_comma(rest, depth, &quote) {
                 out.push(Finding {
                     line: base_line + offset,
+                    rule: Rule::KeywordAlone,
                     message: keyword_message(&k[2]),
                 });
                 flagged = true;
@@ -110,6 +146,7 @@ fn check_one_per_line(content: &str, base_line: usize, out: &mut Vec<Finding>) {
                     if !rest.is_empty() && !rest.starts_with("--") && (in_enforce || at_top) {
                         out.push(Finding {
                             line: base_line + offset,
+                            rule: Rule::OneItemPerLine,
                             message: "multiple items on one line; use one column/value per line",
                         });
                         flagged = true;

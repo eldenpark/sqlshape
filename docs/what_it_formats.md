@@ -42,28 +42,11 @@ judged or changed.
 
 ## What check reports
 
-`check` reports each finding as `file:line: message`, at the line the literal
-opens on (or, for a list, the line of the list):
-
-| Finding | When |
-|---|---|
-| `SQL literal should be an r##"..."## raw string` | A Rust literal is a normal string, or a raw string with other than two `#`. |
-| ``SQL literal should be a `...` template literal`` | A TypeScript literal is in single or double quotes. |
-| `single-line SQL; break it across lines (delimiters on their own lines)` | The whole statement is on one line. |
-| `open r##" on its own line; SQL starts on the next` | SQL shares a line with the opening delimiter (in TypeScript, the message names `` ` ``). |
-| `close "## on its own line, flush-left` | SQL shares a line with the closing delimiter, or that delimiter is indented. |
-| `put the SELECT items on their own lines, indented under the keyword` | `SELECT`, `SELECT DISTINCT` or `RETURNING` holds the first of several items. |
-| `multiple items on one line; use one column/value per line` | A line holds two or more items of a list the convention puts one per line. |
-
-The lists judged item by item are projections, `SET` assignments, an
-`INSERT`'s column list and a single `VALUES` row. A multi-row `VALUES` is
-judged by row. Lists read as one thing are never flagged: a function's
-arguments, an `IN (...)` list, a conflict target, a window, an array, a
-subquery in parentheses, and `ORDER BY` and `GROUP BY`. A trailing comma, or a
-comma followed only by a comment, does not start a second item.
-
-`check` does not judge indentation, keyword case or line length. `fix` brings
-an indented body flush-left even so; the rest is left as written.
+`check` reports each finding as `file:line: [rule] message`. What each rule
+reports, with an example and what `fix` does about it, is in
+[rules.md](rules.md). `check` does not judge indentation, keyword case or line
+length; `fix` brings an indented body flush-left even so, and leaves the rest
+as written.
 
 ## What fix writes
 

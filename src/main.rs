@@ -155,7 +155,7 @@ fn check(roots: &[PathBuf], partial: bool, baseline: Option<&Path>, flags: &[&st
     if all {
         for (i, findings) in &found {
             for f in findings {
-                let _ = writeln!(out, "{}:{}: {}", shown(&files[*i].0), f.line, f.message);
+                let _ = writeln!(out, "{}:{}: [{}] {}", shown(&files[*i].0), f.line, f.rule.name(), f.message);
             }
         }
         let total: usize = counts.values().sum();
@@ -191,7 +191,7 @@ fn check(roots: &[PathBuf], partial: bool, baseline: Option<&Path>, flags: &[&st
         let path = shown(&files[*i].0);
         if worse_paths.contains(path.as_str()) {
             for f in findings {
-                let _ = writeln!(out, "{}: {path}:{}: {}", paint("FAIL", "31", stdout_tty), f.line, f.message);
+                let _ = writeln!(out, "{}: {path}:{}: [{}] {}", paint("FAIL", "31", stdout_tty), f.line, f.rule.name(), f.message);
             }
         }
     }

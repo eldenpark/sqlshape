@@ -3,6 +3,8 @@
 What sqlshape does and the convention behind it. For installing and running
 it, see the [root README](../README.md).
 
+- [rules.md](rules.md): each rule `check` reports, with an example and what
+  `fix` does about it.
 - [what_it_formats.md](what_it_formats.md): which literals count as SQL, what
   `check` reports, what `fix` writes, what it promises never to change, and
   what it does not do yet.

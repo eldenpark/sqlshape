@@ -21,8 +21,10 @@ live in a page the README links.
   Y" for a reader in the wrong place), then the pages, as
   `[name.md](name.md): what it answers`, in the order a newcomer would read
   them, and each subdirectory's README.
-- **The root README** is the one exception in size: what the tool is, a
-  getting started that fits on one screen, and where the rest is.
+- **The root README** is the one exception in size, because it is where a
+  visitor decides whether to use the tool: what it is, examples of what it
+  does, how to install and start, how it compares with the alternatives, and
+  where the rest is.
 - **Why:** it is the page everyone opens first and reads least. A README that
   also explains things buries the list, and its explanations go stale out of
   sight; one that only lists pages grows by a line per page.
