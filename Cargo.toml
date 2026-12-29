@@ -4,6 +4,12 @@ version = "0.1.0"
 edition = "2024"
 description = "Check and format SQL embedded in Rust and TypeScript string literals"
 license = "MIT OR Apache-2.0"
+repository = "https://github.com/eldenpark/sqlshape"
+readme = "README.md"
+keywords = ["sql", "formatter", "linter", "postgres", "sqlx"]
+categories = ["command-line-utilities", "development-tools"]
+rust-version = "1.88"
+exclude = ["/docs", "/.github", "/dist-workspace.toml"]
 
 [dependencies]
 ignore = "0.4"
@@ -14,3 +20,8 @@ similar = "2"
 lto = true
 codegen-units = 1
 strip = true
+
+# The profile that 'dist' will build with
+[profile.dist]
+inherits = "release"
+lto = "thin"

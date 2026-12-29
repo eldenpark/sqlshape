@@ -23,11 +23,26 @@ WHERE group_id = $1
 Only whitespace and the literal's delimiters ever change: quoted text,
 comments and every token of the SQL come through as they were.
 
+## Install
+
+Prebuilt binaries for Linux, macOS and Windows are on the
+[releases page](https://github.com/eldenpark/sqlshape/releases), each with a
+SHA-256 checksum. To install the latest:
+
+```sh
+curl --proto '=https' --tlsv1.2 -LsSf https://github.com/eldenpark/sqlshape/releases/latest/download/sqlshape-installer.sh | sh
+```
+
+or build it with `cargo install sqlshape`.
+
+In CI, pin a version: download that release's archive for the runner's
+platform, check it against its `.sha256` file, and run the binary inside. A
+new version may report or rewrite more than the last one, so upgrading is a
+change of its own.
+
 ## Getting started
 
 ```sh
-cargo install --git https://github.com/eldenpark/sqlshape
-
 sqlshape check              # report literals that break the convention
 sqlshape fix                # show, as a diff, what fix would change
 sqlshape fix --write        # change the files
