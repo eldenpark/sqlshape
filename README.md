@@ -33,7 +33,9 @@ SHA-256 checksum. To install the latest:
 curl --proto '=https' --tlsv1.2 -LsSf https://github.com/eldenpark/sqlshape/releases/latest/download/sqlshape-installer.sh | sh
 ```
 
-or build it with `cargo install sqlshape`.
+or build a release from source with
+`cargo install --locked --git https://github.com/eldenpark/sqlshape --tag <tag>`,
+where `<tag>` is a release's, such as `v0.1.0`.
 
 In CI, pin a version: download that release's archive for the runner's
 platform, check it against its `.sha256` file, and run the binary inside. A
