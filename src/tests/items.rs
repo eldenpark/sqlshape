@@ -30,7 +30,14 @@ fn a_single_item_may_stay_on_the_keywords_line() {
 
 #[test]
 fn several_assignments_on_one_line_are_several_items() {
-    assert_eq!(check_sql("UPDATE t\nSET a = $1, b = $2\nWHERE id = $3"), [(2, ITEMS)]);
+    assert_eq!(check_sql("UPDATE t\nSET\n    a = $1, b = $2\nWHERE id = $3"), [(3, ITEMS)]);
+}
+
+#[test]
+fn set_should_not_hold_the_first_of_several_assignments() {
+    assert_eq!(check_sql("UPDATE t\nSET a = $1, b = $2\nWHERE id = $3"), [(2, keyword_holds("SET"))]);
+    assert_eq!(check_sql("UPDATE t\nSET a = $1,\n    b = $2\nWHERE id = $3"), [(2, keyword_holds("SET"))]);
+    assert_eq!(refix_sql("UPDATE t\nSET a = $1,\n    b = $2\nWHERE id = $3"), "UPDATE t\nSET\n    a = $1,\n    b = $2\nWHERE id = $3");
 }
 
 #[test]

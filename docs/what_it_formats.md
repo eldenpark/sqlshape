@@ -72,6 +72,15 @@ as written.
   their `(` and close with `)` on a line of their own, at the opening line's
   indent. Several rows go one per line under `VALUES`, as do several
   assignments under `SET`.
+- **Conditions:** in a `WHERE`, `HAVING` or join `ON`, each further `AND` or
+  `OR` outside parentheses starts a line, indented 4 under the clause. The
+  `AND` of a `BETWEEN` and anything inside `CASE ... END` stay where they
+  are.
+- **A query in parentheses over several lines** (a CTE's body, an `EXISTS`,
+  a subquery) is laid out like a statement, by all of the above. One whose
+  SQL starts on the `(` line is opened: the SQL goes on the lines below,
+  indented 4, and the `)` on a line of its own. A subquery kept on one line
+  is one item and stays as written.
 - **Keyword case and spacing inside a line** are kept as written, apart from
   runs of spaces in a one-line statement, which become one.
 

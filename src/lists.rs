@@ -10,8 +10,14 @@
 //!   row is the item instead: one row per line, each row's values together,
 //!   which keeps an inline table (`FROM (VALUES ('a', 1), ('b', 2))`) a table.
 //!
+//! - A query is a `(` whose first word is `SELECT` or `WITH` and whose `)`
+//!   is on a later line. Inside it the statement's own rules apply again: a
+//!   subquery written over several lines is laid out like a statement, and
+//!   one kept on a single line stays one item.
+//!
 //! The statement is classified once, up front, because whether a row is a
-//! list depends on what follows its `)`.
+//! list depends on what follows its `)`, and whether a paren is a query on
+//! where its `)` is.
 
 use crate::quotes::Quote;
 
@@ -20,6 +26,7 @@ pub enum Paren {
     Plain,
     Columns,
     Row,
+    Query,
 }
 
 #[derive(Default)]
@@ -54,6 +61,17 @@ impl Lists {
     pub fn in_list(&self) -> bool {
         matches!(self.stack.last(), Some(Paren::Columns | Paren::Row))
     }
+
+    /// The innermost open paren is a query, as `feed` just left it.
+    pub fn in_query(&self) -> bool {
+        self.stack.last() == Some(&Paren::Query)
+    }
+
+    /// Outside every paren, or directly inside a query: where the
+    /// statement's own rules apply.
+    pub fn at_statement_level(&self) -> bool {
+        matches!(self.stack.last(), None | Some(Paren::Query))
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
@@ -74,10 +92,19 @@ enum Expect {
     AfterRow,
 }
 
+/// An open paren while classifying: which `kinds` entry it is (none for a
+/// `[`), its first token, and whether a line ends inside it.
+struct Open {
+    kind: Option<usize>,
+    first: Option<String>,
+    newline: bool,
+}
+
 #[derive(Default)]
 struct Classifier {
     kinds: Vec<Paren>,
     stack: Vec<Paren>,
+    open: Vec<Open>,
     word: String,
     expect: Expect,
     /// The `kinds` indices of the current VALUES's rows.
@@ -137,6 +164,16 @@ impl Classifier {
         if !self.word.is_empty() {
             self.end_word();
         }
+        if ch == '\n' {
+            for o in &mut self.open {
+                o.newline = true;
+            }
+        } else if !matches!(ch, ' ' | '\t' | '\r' | '\\')
+            && let Some(o) = self.open.last_mut()
+            && o.first.is_none()
+        {
+            o.first = Some(ch.to_string());
+        }
         match ch {
             // A Rust line continuation is not SQL.
             ' ' | '\t' | '\r' | '\n' | '\\' => {}
@@ -149,6 +186,7 @@ impl Classifier {
                     }
                     _ => Paren::Plain,
                 };
+                self.open.push(Open { kind: Some(self.kinds.len()), first: None, newline: false });
                 self.kinds.push(kind);
                 self.stack.push(kind);
                 // Inside a row, the group goes on; any other paren ends it.
@@ -159,10 +197,17 @@ impl Classifier {
                 }
             }
             '[' => {
+                self.open.push(Open { kind: None, first: None, newline: false });
                 self.stack.push(Paren::Plain);
                 self.set(Expect::Nothing);
             }
             ')' | ']' => {
+                if let Some(Open { kind: Some(k), first: Some(first), newline: true }) = self.open.pop()
+                    && self.kinds[k] == Paren::Plain
+                    && (first == "SELECT" || first == "WITH")
+                {
+                    self.kinds[k] = Paren::Query;
+                }
                 let closed = self.stack.pop();
                 self.set(if closed == Some(Paren::Row) { Expect::AfterRow } else { Expect::Nothing });
             }
@@ -173,6 +218,11 @@ impl Classifier {
 
     fn end_word(&mut self) {
         let word = std::mem::take(&mut self.word).to_ascii_uppercase();
+        if let Some(o) = self.open.last_mut()
+            && o.first.is_none()
+        {
+            o.first = Some(word.clone());
+        }
         let next = match (word.as_str(), self.expect) {
             ("INSERT", _) => Expect::Into,
             ("INTO", Expect::Into) => Expect::Name,
@@ -231,6 +281,20 @@ mod tests {
         assert_eq!(classify("INSERT INTO t SELECT coalesce(a, b) FROM u"), [Plain]);
         assert_eq!(classify("INSERT INTO t DEFAULT VALUES RETURNING (id)"), [Plain]);
         assert_eq!(classify("SELECT count(*) FROM t WHERE x IN (1, 2)"), [Plain, Plain]);
+    }
+
+    #[test]
+    fn a_select_or_with_over_several_lines_is_a_query() {
+        assert_eq!(classify("SELECT a FROM t WHERE x IN (\n    SELECT b FROM u\n)"), [Query]);
+        assert_eq!(classify("WITH d AS (\nSELECT a\nFROM t)\nSELECT a FROM d"), [Query]);
+        assert_eq!(classify("SELECT (\n    WITH x AS (SELECT 1) SELECT * FROM x\n)"), [Query, Plain]);
+    }
+
+    #[test]
+    fn a_query_on_one_line_or_a_paren_of_anything_else_is_plain() {
+        assert_eq!(classify("SELECT a FROM t WHERE EXISTS (SELECT 1 FROM u)"), [Plain]);
+        assert_eq!(classify("SELECT coalesce(\n    a,\n    b\n) FROM t"), [Plain]);
+        assert_eq!(classify("SELECT ((\nSELECT 1\n))"), [Plain, Query]);
     }
 
     #[test]

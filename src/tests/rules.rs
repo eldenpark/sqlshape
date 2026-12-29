@@ -18,6 +18,7 @@ fn each_finding_names_its_rule() {
         ("sqlx::query(r##\"\nSELECT id\nFROM t\"##)", "closer-line"),
         ("sqlx::query(r##\"\nUPDATE t\nSET\n    a = $1, b = $2\nWHERE id = $3\n\"##)", "one-item-per-line"),
         ("sqlx::query(r##\"\nSELECT id, email\nFROM t\n\"##)", "keyword-alone"),
+        ("sqlx::query(r##\"\nSELECT id\nFROM t\nWHERE a AND b\n\"##)", "one-condition-per-line"),
     ];
     for (src, rule) in cases {
         assert_eq!(rules(src, Lang::Rust), [rule], "{src}");

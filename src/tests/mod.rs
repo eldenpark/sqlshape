@@ -7,6 +7,9 @@
 //! - `items`: one item per line, as check judges it.
 //! - `inserts`: an INSERT's column list and VALUES rows, checked and fixed.
 //! - `clauses`: how fix breaks a one-line statement at its clauses.
+//! - `conditions`: one condition per line in WHERE, HAVING and join ON.
+//! - `subqueries`: a query in parens over several lines, laid out like a
+//!   statement.
 //! - `quoting`: strings, quoted identifiers, dollar quotes and comments,
 //!   whose commas and keywords are never syntax.
 //! - `layout`: indentation, continuations, escapes, and what fix leaves alone.
@@ -21,6 +24,7 @@
 //! case for those promises too.
 
 mod clauses;
+mod conditions;
 mod delimiters;
 mod detection;
 mod gaps;
@@ -30,6 +34,7 @@ mod layout;
 mod promises;
 mod quoting;
 mod rules;
+mod subqueries;
 mod typescript;
 
 use crate::quotes::Quote;

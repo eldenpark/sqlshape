@@ -10,6 +10,7 @@
 //! default to `.`; directories are walked honouring .gitignore, skipping
 //! hidden entries, `target` and `node_modules`.
 
+mod conditions;
 mod fix;
 mod lint;
 mod lists;

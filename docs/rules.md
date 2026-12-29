@@ -22,7 +22,8 @@ convention asks for each of these is in
 | [opener-line](#opener-line) | SQL on the opening delimiter's line |
 | [closer-line](#closer-line) | SQL on the closing delimiter's line, or that delimiter indented |
 | [one-item-per-line](#one-item-per-line) | two items of a list on one line |
-| [keyword-alone](#keyword-alone) | `SELECT` or `RETURNING` holding the first of several items |
+| [keyword-alone](#keyword-alone) | `SELECT`, `RETURNING` or `SET` holding the first of several items |
+| [one-condition-per-line](#one-condition-per-line) | two conditions of a `WHERE`, `HAVING` or `ON` on one line |
 
 ## raw-literal
 
@@ -145,16 +146,22 @@ WHERE id = $3
 ```
 
 Lists read as one thing are never reported: a function's arguments, an
-`IN (...)` list, a conflict target, a window, an array, a subquery in
-parentheses, and `ORDER BY` and `GROUP BY`. A trailing comma, or a comma
+`IN (...)` list, a conflict target, a window, an array, a subquery kept on
+one line, and `ORDER BY` and `GROUP BY`.
+
+A query in parentheses written over several lines (a CTE's body, an
+`EXISTS`, an `IN` or a `FROM` subquery) is judged like a statement: its
+projection one item per line, its `SELECT` alone, its conditions one per
+line. `fix` opens one whose SQL starts on the `(` line, putting the SQL on
+the lines below, indented 4, and the `)` on a line of its own. A trailing comma, or a comma
 followed only by a comment, does not start a second item. `fix` opens an
 `INSERT`'s column list and a `VALUES` row after their `(`, one item per line
 indented 4, and closes them with `)` on a line of its own.
 
 ## keyword-alone
 
-`SELECT`, `SELECT DISTINCT` or `RETURNING` holds the first of several items,
-so the items below it do not line up with the first. The message names the
+`SELECT`, `SELECT DISTINCT`, `RETURNING` or `SET` holds the first of several
+items, so the items below it do not line up with the first. The message names the
 keyword as written. A single item may stay on the keyword's line:
 `SELECT count(*)`, `RETURNING id`.
 
@@ -178,6 +185,41 @@ FROM app.users
 "##)
 ```
 
-`SET` and `VALUES` are treated the same way by `fix`, which puts the keyword
-alone when a second assignment or row shares its line; `check` reports that
-case as [one-item-per-line](#one-item-per-line).
+`SET` is held to the same rule, so `SET a = 1,` with the other assignments
+below is reported, and `fix` puts `SET` alone. `VALUES` is treated the same
+way by `fix`, which puts the keyword alone when a second row shares its line;
+`check` reports that case as [one-item-per-line](#one-item-per-line).
+
+## one-condition-per-line
+
+A `WHERE`, `HAVING` or join `ON` puts a second condition on the line of the
+one before: an `AND` or `OR` outside parentheses that does not start its
+line. At most one finding per line. A one-line statement is reported as
+[one-line](#one-line) instead.
+
+Reported:
+
+```rust
+sqlx::query(r##"
+SELECT id
+FROM app.users
+WHERE team_id = $1 AND deleted_at IS NULL
+"##)
+```
+
+`fix` writes:
+
+```rust
+sqlx::query(r##"
+SELECT id
+FROM app.users
+WHERE team_id = $1
+    AND deleted_at IS NULL
+"##)
+```
+
+The new line is indented 4 under the clause that opened the condition, in a
+subquery as at the top. Never split: conditions inside parentheses, which
+are one condition (`(a OR b)`), the `AND` of a `BETWEEN`, anything inside
+`CASE ... END`, and an `AND` or `OR` outside a condition, as in
+`SELECT a AND b AS both`.

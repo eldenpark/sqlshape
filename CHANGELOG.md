@@ -7,6 +7,27 @@ update your baseline in the same change.
 
 ## Unreleased
 
+**Reports and rewrites more than 0.1.2.** Run `fix` over your code and
+rewrite your baseline in the same change.
+
+### Added
+
+- [one-condition-per-line](docs/rules.md#one-condition-per-line): in a
+  `WHERE`, `HAVING` or join `ON`, an `AND` or `OR` outside parentheses that
+  shares a line with the condition before it. `fix` starts each on its own
+  line, indented 4 under the clause.
+
+### Changed
+
+- A query in parentheses written over several lines, such as a CTE's body or
+  an `EXISTS`, is held to the same rules as a statement: one item per line,
+  its `SELECT` alone, one condition per line. One kept on a single line is
+  still one item.
+- [keyword-alone](docs/rules.md#keyword-alone) covers `SET`: `SET a = 1,`
+  with the other assignments below is reported, and `fix` puts `SET` alone.
+- `fix` runs its pass until nothing changes, so a subquery it opens is laid
+  out in the same run.
+
 ## 0.1.2 - 2026-12-29
 
 `check` reports and `fix` rewrites the same as 0.1.1.

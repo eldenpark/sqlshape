@@ -6,6 +6,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
+use crate::conditions;
 use crate::lists::Lists;
 use crate::quotes::Quote;
 use crate::scan::{self, KW_RE, Lang, has_top_level_comma};
@@ -89,20 +90,42 @@ fn normalize(opener: &str, content: &str, line: usize, lang: Lang, skips: &mut V
         content = break_single_line(&content);
     }
 
+    // A pass can open a query in parens, whose lines the next pass lays
+    // out; run until nothing changes, so a second fix finds nothing to do.
+    let mut body = layout(&content);
+    for _ in 0..8 {
+        let next = layout(&body);
+        if next == body {
+            break;
+        }
+        body = next;
+    }
+    if spans_lines && content.strip_prefix('\n').and_then(|c| c.strip_suffix('\n')) != Some(body.as_str()) {
+        skips.push(Skip { line, reason: "quoted text runs across lines — fix by hand" });
+        return None;
+    }
+    let (open, close) = delimiters(lang);
+    Some(format!("{open}{body}{close}"))
+}
+
+/// One pass over a literal's SQL: flush-left, each condition on its own
+/// line, lists split and opened. The body, without its delimiters.
+fn layout(content: &str) -> String {
     let mut lines: Vec<String> = content.split('\n').map(str::to_string).collect();
     let indents: Vec<usize> =
         lines.iter().filter(|l| !l.trim().is_empty()).map(|l| l.len() - l.trim_start_matches(' ').len()).collect();
     if let Some(&m) = indents.iter().min() {
         lines = lines.into_iter().map(|l| if l.trim().is_empty() { String::new() } else { l[m..].to_string() }).collect();
     }
+    let lines: Vec<String> = break_conditions(&lines.join("\n")).split('\n').map(str::to_string).collect();
 
     let mut state = State { lists: Lists::new(&lines.join("\n")), ..State::default() };
     let mut new_lines: Vec<String> = Vec::new();
     for ln in lines {
         let mut ln = ln;
-        if let Some(k) = KW_RE.captures(&ln) {
+        if let Some(k) = KW_RE.captures(&ln).filter(|_| state.lists.at_statement_level()) {
             let rest = k.get(3).map_or("", |m| m.as_str());
-            if !rest.is_empty() && has_top_level_comma(rest, state.depth, &state.quote) {
+            if !rest.is_empty() && has_top_level_comma(rest, 0, &state.quote) {
                 let (indent, keyword) = (k[1].to_string(), k[2].to_string());
                 let rest = rest.to_string();
                 new_lines.push(format!("{indent}{keyword}"));
@@ -110,7 +133,7 @@ fn normalize(opener: &str, content: &str, line: usize, lang: Lang, skips: &mut V
             }
         } else if let Some(k) = LIST_KW_RE.captures(&ln) {
             let rest: Vec<char> = k[3].chars().collect();
-            if state.depth == 0 && !state.quote.is_open() && second_item_ahead(&rest, 0) {
+            if state.lists.at_statement_level() && !state.quote.is_open() && second_item_ahead(&rest, 0) {
                 let (indent, keyword) = (k[1].to_string(), k[2].to_string());
                 let rest: String = rest.into_iter().collect();
                 new_lines.push(format!("{indent}{keyword}"));
@@ -125,13 +148,22 @@ fn normalize(opener: &str, content: &str, line: usize, lang: Lang, skips: &mut V
     while new_lines.last().is_some_and(|l| l.trim().is_empty()) {
         new_lines.pop();
     }
-    let body = new_lines.join("\n");
-    if spans_lines && content.strip_prefix('\n').and_then(|c| c.strip_suffix('\n')) != Some(body.as_str()) {
-        skips.push(Skip { line, reason: "quoted text runs across lines — fix by hand" });
-        return None;
+    new_lines.join("\n")
+}
+
+/// Each condition's further AND/OR moved to a line of its own, indented
+/// under the clause that opened the condition.
+fn break_conditions(sql: &str) -> String {
+    let mut c: Vec<char> = sql.chars().collect();
+    for b in conditions::breaks(sql).into_iter().rev() {
+        let mut start = b.at;
+        while start > 0 && matches!(c[start - 1], ' ' | '\t') {
+            start -= 1;
+        }
+        let gap: Vec<char> = std::iter::once('\n').chain(std::iter::repeat_n(' ', b.indent)).collect();
+        c.splice(start..b.at, gap);
     }
-    let (open, close) = delimiters(lang);
-    Some(format!("{open}{body}{close}"))
+    c.into_iter().collect()
 }
 
 /// Whether every backslash is a line continuation (`\` before a newline):
@@ -284,6 +316,13 @@ fn second_item_ahead(c: &[char], start: usize) -> bool {
     false
 }
 
+/// After a `(`: whether SQL follows on the same line (not just a comment).
+fn content_ahead(c: &[char], start: usize) -> bool {
+    let rest: String = c[start..].iter().collect();
+    let rest = rest.trim_start();
+    !rest.is_empty() && !rest.starts_with("--")
+}
+
 fn leading_spaces(s: &str) -> String {
     s.chars().take_while(|&c| c == ' ').collect()
 }
@@ -330,7 +369,8 @@ fn split_line(line: &str, state: &mut State) -> Vec<String> {
         match ch {
             '(' | '[' => {
                 state.depth += 1;
-                if ch == '(' && state.lists.in_list() && second_item_ahead(&c, i + 1) {
+                let opens_query = state.lists.in_query() && content_ahead(&c, i + 1);
+                if ch == '(' && (opens_query || state.lists.in_list() && second_item_ahead(&c, i + 1)) {
                     let base = leading_spaces(&cur);
                     pieces.push(std::mem::take(&mut cur));
                     cur = format!("{base}    ");
@@ -353,7 +393,7 @@ fn split_line(line: &str, state: &mut State) -> Vec<String> {
             }
             ',' => {
                 let in_list = state.depth > 0 && state.lists.in_list();
-                let at_top = state.depth == 0 && !exempt;
+                let at_top = state.lists.at_statement_level() && !exempt;
                 let rest: String = c[i + 1..].iter().collect();
                 let rest = rest.trim_start_matches(' ');
                 if (in_list || at_top) && !rest.is_empty() && !rest.starts_with("--") {

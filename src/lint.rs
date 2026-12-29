@@ -1,6 +1,8 @@
 //! The convention's checks on one literal: the language's non-escaping
-//! literal, delimiters on their own lines, one item per line.
+//! literal, delimiters on their own lines, one item per line, one condition
+//! per line.
 
+use crate::conditions;
 use crate::lists::Lists;
 use crate::quotes::Quote;
 use crate::scan::{self, KW_RE, Lang, Literal, has_top_level_comma};
@@ -16,12 +18,20 @@ pub enum Rule {
     CloserLine,
     OneItemPerLine,
     KeywordAlone,
+    OneConditionPerLine,
 }
 
 impl Rule {
     #[cfg(test)]
-    pub const ALL: [Rule; 6] =
-        [Rule::RawLiteral, Rule::OneLine, Rule::OpenerLine, Rule::CloserLine, Rule::OneItemPerLine, Rule::KeywordAlone];
+    pub const ALL: [Rule; 7] = [
+        Rule::RawLiteral,
+        Rule::OneLine,
+        Rule::OpenerLine,
+        Rule::CloserLine,
+        Rule::OneItemPerLine,
+        Rule::KeywordAlone,
+        Rule::OneConditionPerLine,
+    ];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -31,6 +41,7 @@ impl Rule {
             Rule::CloserLine => "closer-line",
             Rule::OneItemPerLine => "one-item-per-line",
             Rule::KeywordAlone => "keyword-alone",
+            Rule::OneConditionPerLine => "one-condition-per-line",
         }
     }
 }
@@ -91,18 +102,40 @@ fn check_literal(lit: &Literal, src: &str, lang: Lang, out: &mut Vec<Finding>) {
             out.push(Finding { line, rule: Rule::CloserLine, message: close });
         }
     }
-    if lang == Lang::Ts {
-        let (masked, _) = scan::mask_interpolations(content);
-        check_one_per_line(&masked, line, out);
+    let masked;
+    let sql = if lang == Lang::Ts {
+        masked = scan::mask_interpolations(content).0;
+        masked.as_str()
     } else {
-        check_one_per_line(content, line, out);
+        content
+    };
+    check_one_per_line(sql, line, out);
+    // A one-line statement is already reported whole.
+    if sql.contains('\n') {
+        check_conditions(sql, line, out);
+    }
+}
+
+/// Conditions sharing a line: one finding per line.
+fn check_conditions(sql: &str, base_line: usize, out: &mut Vec<Finding>) {
+    let mut last = None;
+    for b in conditions::breaks(sql) {
+        if last != Some(b.line) {
+            out.push(Finding {
+                line: base_line + b.line,
+                rule: Rule::OneConditionPerLine,
+                message: "several conditions on one line; start each AND or OR on its own line",
+            });
+            last = Some(b.line);
+        }
     }
 }
 
 /// Commas that put several items on one line where the convention wants one:
-/// top-level projection lists, and the lists in INSERT-column and VALUES
-/// parens. Function-call / IN / ON CONFLICT parens and ORDER BY / GROUP BY
-/// lines are exempt. At most one finding per line.
+/// projection lists at the statement's level (the top, or a query in parens
+/// written over several lines), and the lists in INSERT-column and VALUES
+/// parens. Function-call / IN / ON CONFLICT parens, one-line subqueries and
+/// ORDER BY / GROUP BY lines are exempt. At most one finding per line.
 fn check_one_per_line(content: &str, base_line: usize, out: &mut Vec<Finding>) {
     let mut depth: i64 = 0;
     let mut quote = Quote::None;
@@ -111,9 +144,11 @@ fn check_one_per_line(content: &str, base_line: usize, out: &mut Vec<Finding>) {
         let upper = line.trim_start().to_uppercase();
         let exempt = upper.starts_with("ORDER BY") || upper.starts_with("GROUP BY");
         let mut flagged = false;
-        if let Some(k) = KW_RE.captures(line) {
+        if let Some(k) = KW_RE.captures(line)
+            && lists.at_statement_level()
+        {
             let rest = k.get(3).map_or("", |m| m.as_str());
-            if !rest.is_empty() && has_top_level_comma(rest, depth, &quote) {
+            if !rest.is_empty() && has_top_level_comma(rest, 0, &quote) {
                 out.push(Finding {
                     line: base_line + offset,
                     rule: Rule::KeywordAlone,
@@ -142,7 +177,7 @@ fn check_one_per_line(content: &str, base_line: usize, out: &mut Vec<Finding>) {
                     let rest: String = c[i + 1..].iter().collect();
                     let rest = rest.trim_start();
                     let in_enforce = depth > 0 && lists.in_list();
-                    let at_top = depth == 0 && !exempt;
+                    let at_top = lists.at_statement_level() && !exempt;
                     if !rest.is_empty() && !rest.starts_with("--") && (in_enforce || at_top) {
                         out.push(Finding {
                             line: base_line + offset,

@@ -292,7 +292,8 @@ pub fn has_top_level_comma(s: &str, depth: i64, quote: &Quote) -> bool {
     false
 }
 
-/// A projection keyword holding its first item: `SELECT a,` / `RETURNING a,`.
+/// A list keyword holding its first item: `SELECT a,`, `RETURNING a,`,
+/// `SET a = 1,`.
 pub static KW_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?i)^(\s*)(SELECT(?:\s+DISTINCT)?|RETURNING)\b\s*(.*)$").unwrap());
+    LazyLock::new(|| Regex::new(r"(?i)^(\s*)(SELECT(?:\s+DISTINCT)?|RETURNING|SET)\b\s*(.*)$").unwrap());
 
