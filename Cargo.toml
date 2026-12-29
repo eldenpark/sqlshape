@@ -1,0 +1,16 @@
+[package]
+name = "sqlshape"
+version = "0.1.0"
+edition = "2024"
+description = "Check and format SQL embedded in Rust and TypeScript string literals"
+license = "MIT OR Apache-2.0"
+
+[dependencies]
+ignore = "0.4"
+regex = "1"
+similar = "2"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
