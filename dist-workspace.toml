@@ -17,3 +17,9 @@ install-path = "CARGO_HOME"
 hosting = "github"
 # Whether to install an updater program
 install-updater = false
+
+# **Apple Silicon builds on the Intel macOS runner.** GitHub's free arm64 macOS
+# pool queued the build for 15 minutes or more on both of the first releases,
+# while the Intel one started at once; Xcode on Intel targets arm64 natively.
+[dist.github-custom-runners]
+aarch64-apple-darwin = "macos-15-intel"
