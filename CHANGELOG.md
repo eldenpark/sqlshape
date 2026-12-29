@@ -7,10 +7,11 @@ update your baseline in the same change.
 
 ## Unreleased
 
-**`check`'s output changes:** a script that reads its findings needs
-updating. What it reports, and the baseline, are the same.
+## 0.1.2 - 2026-12-29
 
-### Changed
+`check` reports and `fix` rewrites the same as 0.1.1.
+
+### Added
 
 - Each finding names its rule, in brackets after the line number:
   `src/db.rs:4: [one-item-per-line] multiple items on one line; ...`. The
@@ -18,6 +19,9 @@ updating. What it reports, and the baseline, are the same.
   which shows what the rule reports and what `fix` does about it.
 
 ## 0.1.1 - 2026-12-29
+
+Tagged but never published: its build did not finish. Its fix ships in
+0.1.2.
 
 **`fix` rewrites more:** literals with a split list after a clause keyword
 (see Fixed). `check` reports the same as 0.1.0.
