@@ -7,6 +7,8 @@ update your baseline in the same change.
 
 ## Unreleased
 
+## 0.1.4 - 2026-12-30
+
 **Reports and rewrites more than 0.1.3.** Run `fix` over your code and
 rewrite your baseline in the same change.
 
