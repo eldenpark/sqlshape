@@ -329,6 +329,29 @@ fn second_item_ahead(c: &[char], start: usize) -> bool {
     false
 }
 
+/// After a list's `(`: whether its first item ends on this line, at a comma
+/// of the list's own, with SQL before it. `(a,` then `b)` does; a call or a
+/// string that only runs onto the next line, `(coalesce($1,` then `$2))`,
+/// does not, nor does a list whose `)` comes first.
+fn first_item_ends_ahead(c: &[char], start: usize) -> bool {
+    let (mut depth, mut quote, mut sql) = (0i64, Quote::None, false);
+    let rest = &c[start..];
+    for i in crate::quotes::unquoted(rest, &mut quote) {
+        match rest[i] {
+            '-' if rest.get(i + 1) == Some(&'-') => return false,
+            '(' | '[' => depth += 1,
+            ')' | ']' if depth == 0 => return false,
+            ')' | ']' => depth -= 1,
+            ',' if depth == 0 => return sql,
+            _ => {}
+        }
+        if !rest[i].is_whitespace() {
+            sql = true;
+        }
+    }
+    false
+}
+
 /// After a `(`: whether SQL follows on the same line (not just a comment).
 fn content_ahead(c: &[char], start: usize) -> bool {
     let rest: String = c[start..].iter().collect();
@@ -383,7 +406,13 @@ fn split_line(line: &str, state: &mut State) -> Vec<String> {
             '(' | '[' => {
                 state.depth += 1;
                 let opens_query = state.lists.in_query() && content_ahead(&c, i + 1);
-                if ch == '(' && (opens_query || state.lists.in_list() && second_item_ahead(&c, i + 1)) {
+                // A list opens when a second item shares the `(` line, or when
+                // its first item ends on it and the rest follow: `(a,` then
+                // `b)` has its items one per line already, but not under the
+                // `(`.
+                let opens_list =
+                    state.lists.in_list() && (second_item_ahead(&c, i + 1) || first_item_ends_ahead(&c, i + 1));
+                if ch == '(' && (opens_query || opens_list) {
                     let base = leading_spaces(&cur);
                     pieces.push(std::mem::take(&mut cur));
                     cur = format!("{base}    ");

@@ -161,3 +161,37 @@ fn an_items_continuation_line_comes_in_under_the_items() {
     let sql = "INSERT INTO t (a, b,\nc)\nVALUES ($1)";
     assert_eq!(refix_sql(sql), "INSERT INTO t (\n    a,\n    b,\n    c\n)\nVALUES ($1)");
 }
+
+#[test]
+fn a_list_split_beside_its_paren_is_opened_under_it() {
+    let sql = "INSERT INTO pcc.facilities (layr_facility_id,\nname)\nVALUES ($1,\n'a test')\nON CONFLICT (layr_facility_id) DO NOTHING";
+    let want = "\
+INSERT INTO pcc.facilities (
+    layr_facility_id,
+    name
+)
+VALUES (
+    $1,
+    'a test'
+)
+ON CONFLICT (layr_facility_id) DO NOTHING";
+    assert_eq!(refix_sql(sql), want);
+}
+
+#[test]
+fn a_comment_after_the_first_item_stays_with_it() {
+    let sql = "INSERT INTO t (a, -- the key\nb)\nVALUES ($1)";
+    assert_eq!(refix_sql(sql), "INSERT INTO t (\n    a, -- the key\n    b\n)\nVALUES ($1)");
+}
+
+#[test]
+fn a_list_that_closes_on_its_line_is_not_opened() {
+    let sql = "INSERT INTO t (a)\nVALUES ($1)";
+    assert_eq!(refix_sql(sql), sql);
+}
+
+#[test]
+fn a_row_of_one_call_over_two_lines_is_not_opened() {
+    let sql = "INSERT INTO t (a)\nVALUES (coalesce($1,\n    $2))";
+    assert_eq!(refix_sql(sql), sql);
+}

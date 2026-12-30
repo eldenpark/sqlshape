@@ -7,6 +7,18 @@ update your baseline in the same change.
 
 ## Unreleased
 
+**Rewrites more than 0.1.4; reports the same.** Run `fix` over your code in
+the change that moves to it.
+
+### Changed
+
+- `fix` opens an `INSERT`'s column list or a `VALUES` row whose first item
+  ends beside its `(` and whose other items follow on lines below:
+  `(a,` then `b)` becomes the list opened after the `(`, one item per line
+  indented 4, and `)` on a line of its own. `check` still accepts the old
+  layout, since it does not judge indentation. A row that runs onto a second
+  line only inside a call, `(coalesce($1,` then `$2))`, is left as it is.
+
 ## 0.1.4 - 2026-12-30
 
 **Reports and rewrites more than 0.1.3.** Run `fix` over your code and

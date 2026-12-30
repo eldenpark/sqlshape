@@ -156,7 +156,8 @@ line. `fix` opens one whose SQL starts on the `(` line, putting the SQL on
 the lines below, indented 4, and the `)` on a line of its own. A trailing comma, or a comma
 followed only by a comment, does not start a second item. `fix` opens an
 `INSERT`'s column list and a `VALUES` row after their `(`, one item per line
-indented 4, and closes them with `)` on a line of its own.
+indented 4, and closes them with `)` on a line of its own. It does the same to
+one already split beside its `(`, `(a,` then `b)`, which `check` accepts.
 
 ## keyword-alone
 
