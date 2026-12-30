@@ -48,13 +48,18 @@ dist puts the changelog section with the tag's version in the release notes.
 - **A build job waits in the queue:** leave it. Cancelling ends the release;
   if it was cancelled, `gh run rerun <run> --failed` builds only what did not
   finish and then publishes.
-- **Every job waits for hours, never given a runner:** this is the account,
-  not the workflow. It happens on Linux too, with valid labels and nothing
-  else running, so it is not the concurrency cap, the macOS pool or a matrix.
-  A $0 Actions budget shows "100%, usage blocked" but is not the cause:
-  public-repository minutes are discounted to $0 and never count against it.
-  Look for a banner on the account's billing page, then ask GitHub Support
-  with the run's URL. Rerunning does nothing; the rerun queues the same way.
+- **Every job waits for hours, never given a runner,** Linux included: a
+  rerun queues the same way. v0.1.4 waited three hours like this. It started
+  minutes after two changes, and which one freed it is not known: the
+  account's $0 Actions budget was raised above $0, and the other queued runs
+  were cancelled. Do both. Public-repository minutes are discounted to $0, so
+  a small budget with "stop usage" on costs nothing and keeps a ceiling. If
+  it still does not start, look for a banner on the account's billing page,
+  then ask GitHub Support with the run's URL.
+- **GitHub cannot build a release at all:** building the Linux archive
+  locally and attaching it by hand is a possible fallback, not built yet; it
+  would go against "CI builds every release", so it waits for a release that
+  needs it.
 - **The release workflow is out of date with dist's config:** `release.sh`
   stops. Run `dist generate` and commit the result.
 - **A release is wrong:** release a fixed version. Never move a tag: anyone
