@@ -43,7 +43,7 @@ pub fn fix_file(src: &str, lang: Lang) -> (String, Vec<Skip>) {
     let mut skips = Vec::new();
     for lit in scan::literals(src, lang) {
         let line = scan::line_of(src, lit.start);
-        if let Some(new) = normalize(&lit.opener, lit.content, line, lang, &mut skips)
+        if let Some(new) = normalize(&lit.opener, lit.content, lit.template, line, lang, &mut skips)
             && new != src[lit.start..lit.end.min(src.len())] {
                 edits.push((lit.start, lit.end, new));
             }
@@ -57,18 +57,31 @@ pub fn fix_file(src: &str, lang: Lang) -> (String, Vec<Skip>) {
     (out, skips)
 }
 
-fn normalize(opener: &str, content: &str, line: usize, lang: Lang, skips: &mut Vec<Skip>) -> Option<String> {
+fn normalize(
+    opener: &str,
+    content: &str,
+    template: bool,
+    line: usize,
+    lang: Lang,
+    skips: &mut Vec<Skip>,
+) -> Option<String> {
     if content.trim().is_empty() {
         return None;
     }
     // Work in \n and give the literal back its own line endings.
     if content.contains("\r\n") {
         let lf = content.replace("\r\n", "\n");
-        return normalize(opener, &lf, line, lang, skips).map(|out| out.replace('\n', "\r\n"));
+        return normalize(opener, &lf, template, line, lang, skips).map(|out| out.replace('\n', "\r\n"));
     }
     if lang == Lang::Ts && opener == "`" && content.contains("${") {
         let (masked, originals) = scan::mask_interpolations(content);
-        return normalize(opener, &masked, line, lang, skips).map(|out| scan::unmask_interpolations(out, &originals));
+        return normalize(opener, &masked, false, line, lang, skips)
+            .map(|out| scan::unmask_interpolations(out, &originals));
+    }
+    if template {
+        let (masked, originals) = scan::mask_slots(content);
+        return normalize(opener, &masked, false, line, lang, skips)
+            .map(|out| scan::unmask_interpolations(out, &originals));
     }
     if lang == Lang::Ts && opener != "`" && content.contains('\\') {
         skips.push(Skip { line, reason: "quoted string with escape(s) — fix by hand" });

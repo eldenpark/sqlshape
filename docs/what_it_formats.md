@@ -30,9 +30,17 @@ a file is left alone, even a string that happens to contain SQL.
   A const holding prose (`"Select an option"`) or a bare column list is not
   SQL.
 
-Not judged: SQL built at run time (`format!`, a variable, a `&sql`), the path
-given to `query_file!`, and functions whose names only resemble a query
-function (`run_query`, `query_unchecked`).
+- **A `format!` template that holds a statement,** by the same test with both
+  keywords in capitals: templates also build messages ("Select a unit from
+  {list}"), and fixing one of those would change text a person reads. Each
+  `{...}` slot is one opaque item, judged and rewritten as an identifier
+  would be, and comes back byte for byte; `{{` and `}}` are text. The
+  arguments after the template are never touched.
+
+Not judged: SQL passed by name (a variable, a `&sql`, a function's result),
+the path given to `query_file!`, and functions whose names only resemble a
+query function (`run_query`, `query_unchecked`). A template is judged where
+it is written, not where its result is passed.
 
 **In TypeScript:** the first argument of a `.query(` or `.query<T>(` call on
 any receiver, when it reads as a statement by the same test as a Rust const.

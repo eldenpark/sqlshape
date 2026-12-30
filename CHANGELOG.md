@@ -7,6 +7,16 @@ update your baseline in the same change.
 
 ## Unreleased
 
+**Reports and rewrites more than 0.1.3.** Run `fix` over your code and
+rewrite your baseline in the same change.
+
+### Added
+
+- A Rust `format!` template that holds a statement is SQL: checked and fixed
+  like a `const`, each `{...}` slot one item that comes back byte for byte.
+  Only a template whose statement and clause keywords are in capitals counts,
+  so a message that mentions selecting from something is left alone.
+
 ## 0.1.3 - 2026-12-29
 
 **Reports and rewrites more than 0.1.2.** Run `fix` over your code and

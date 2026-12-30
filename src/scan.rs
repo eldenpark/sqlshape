@@ -22,6 +22,9 @@ pub static MACRO_RE: LazyLock<Regex> = LazyLock::new(|| {
     )
     .unwrap()
 });
+/// `format!(`: its first argument is a template, whose `{...}` slots the
+/// compiler fills from the arguments after it.
+pub static FORMAT_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\bformat!\s*\(").unwrap());
 /// A SQL const/static: `const NAME: &str =` / `static NAME: &'static str =`.
 pub static CONST_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"\b(?:const|static)\s+[A-Z_][A-Z0-9_]*\s*:\s*&\s*(?:'static\s+)?str\s*=\s*").unwrap()
@@ -42,14 +45,30 @@ pub fn looks_like_sql(content: &str) -> bool {
     }
 }
 
+static SQL_STRUCT_UPPER_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\b(?:FROM|INTO|SET|WHERE|VALUES|JOIN)\b").unwrap());
+
+/// [`looks_like_sql`] with both keywords in capitals, for a `format!`
+/// template: templates also build messages ("Select a unit from {list}"),
+/// and fixing one of those would change text a person reads.
+pub fn looks_like_sql_template(content: &str) -> bool {
+    match FIRST_WORD.captures(content) {
+        Some(c) if SQL_START.contains(&&c[1]) => SQL_STRUCT_UPPER_RE.is_match(content),
+        _ => false,
+    }
+}
+
 /// A string literal in the source: `start..end` spans it whole, `opener` is
 /// how it opens (`r##"`, `"`, a backtick...), `content` is what is inside.
+/// `template` marks a Rust `format!` template, whose `{...}` slots are not
+/// SQL.
 #[derive(Debug, Clone)]
 pub struct Literal<'a> {
     pub start: usize,
     pub end: usize,
     pub opener: String,
     pub content: &'a str,
+    pub template: bool,
 }
 
 fn skip_ws(src: &[u8], mut i: usize) -> usize {
@@ -84,6 +103,7 @@ pub fn rust_literal(src: &str, pos: usize) -> Option<Literal<'_>> {
                 end: end + close.len(),
                 opener: format!("r{}\"", "#".repeat(hashes)),
                 content: &src[j + 1..end],
+                template: false,
             });
         }
         return None;
@@ -101,7 +121,13 @@ pub fn rust_literal(src: &str, pos: usize) -> Option<Literal<'_>> {
             j += 1;
         }
         let j = j.min(n);
-        return Some(Literal { start: i, end: (j + 1).min(n), opener: "\"".into(), content: &src[i + 1..j] });
+        return Some(Literal {
+            start: i,
+            end: (j + 1).min(n),
+            opener: "\"".into(),
+            content: &src[i + 1..j],
+            template: false,
+        });
     }
     None
 }
@@ -137,7 +163,13 @@ pub fn ts_literal(src: &str, pos: usize) -> Option<Literal<'_>> {
             }
         }
         if c == quote && depth == 0 {
-            return Some(Literal { start: i, end: j + 1, opener: (quote as char).to_string(), content: &src[i + 1..j] });
+            return Some(Literal {
+                start: i,
+                end: j + 1,
+                opener: (quote as char).to_string(),
+                content: &src[i + 1..j],
+                template: false,
+            });
         }
         j += 1;
     }
@@ -160,8 +192,9 @@ impl Lang {
     }
 }
 
-/// Every SQL literal in a file: Rust's query calls and macros, then its SQL
-/// consts; TypeScript's `.query(` calls that look like SQL.
+/// Every SQL literal in a file: Rust's query calls and macros, its SQL
+/// consts, then its `format!` templates that look like SQL; TypeScript's
+/// `.query(` calls that look like SQL.
 pub fn literals(src: &str, lang: Lang) -> Vec<Literal<'_>> {
     let mut out = Vec::new();
     match lang {
@@ -183,6 +216,12 @@ pub fn literals(src: &str, lang: Lang) -> Vec<Literal<'_>> {
                 if let Some(lit) = rust_literal(src, m.end())
                     && looks_like_sql(lit.content) {
                         out.push(lit);
+                    }
+            }
+            for m in FORMAT_RE.find_iter(src) {
+                if let Some(lit) = rust_literal(src, m.end())
+                    && looks_like_sql_template(lit.content) {
+                        out.push(Literal { template: true, ..lit });
                     }
             }
         }
@@ -268,6 +307,39 @@ pub fn mask_interpolations(content: &str) -> (String, Vec<String>) {
     (out, originals)
 }
 
+// ── a Rust template's `{...}` slots, masked the same way ────────────────────
+
+/// Each `{...}` slot of a `format!` template replaced by a placeholder; the
+/// originals in order. `{{` and `}}` are a literal brace each, not a slot,
+/// and stay as they are.
+pub fn mask_slots(content: &str) -> (String, Vec<String>) {
+    let t: Vec<char> = content.chars().collect();
+    let (mut out, mut originals) = (String::new(), Vec::new());
+    let mut i = 0;
+    while i < t.len() {
+        let c = t[i];
+        if (c == '{' || c == '}') && t.get(i + 1) == Some(&c) {
+            out.push(c);
+            out.push(c);
+            i += 2;
+            continue;
+        }
+        if c == '{'
+            && let Some(len) = t[i + 1..].iter().position(|&ch| ch == '}' || ch == '{')
+            && t[i + 1 + len] == '}'
+        {
+            out.push_str(&placeholder(originals.len()));
+            originals.push(t[i..i + len + 2].iter().collect());
+            i += len + 2;
+            continue;
+        }
+        out.push(c);
+        i += 1;
+    }
+    (out, originals)
+}
+
+/// Puts back what [`mask_interpolations`] or [`mask_slots`] took out.
 pub fn unmask_interpolations(mut text: String, originals: &[String]) -> String {
     for k in (0..originals.len()).rev() {
         text = text.replace(&placeholder(k), &originals[k]);

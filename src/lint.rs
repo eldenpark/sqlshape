@@ -106,6 +106,9 @@ fn check_literal(lit: &Literal, src: &str, lang: Lang, out: &mut Vec<Finding>) {
     let sql = if lang == Lang::Ts {
         masked = scan::mask_interpolations(content).0;
         masked.as_str()
+    } else if lit.template {
+        masked = scan::mask_slots(content).0;
+        masked.as_str()
     } else {
         content
     };

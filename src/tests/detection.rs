@@ -43,14 +43,20 @@ fn query_file_takes_a_path_not_sql() {
 }
 
 #[test]
-fn dynamic_sql_is_not_judged() {
+fn a_variable_or_a_const_passed_to_a_query_is_not_judged_there() {
     let src = r#"
-let sql = format!("SELECT {cols} FROM t");
 sqlx::query(&sql).fetch_all(pool).await?;
 sqlx::query(SQL).fetch_all(pool).await?;
-sqlx::query(&format!("SELECT {cols}, id FROM t")).fetch_all(pool).await?;
+sqlx::query(&statement(source)).fetch_all(pool).await?;
 "#;
     assert_eq!(findings(src, Lang::Rust), []);
+}
+
+/// The template itself is judged where it is written (see `templates`).
+#[test]
+fn a_format_template_is_judged_where_it_is_written() {
+    let src = r#"sqlx::query(&format!("SELECT {cols}, id FROM t")).fetch_all(pool).await?;"#;
+    assert_eq!(messages(src, Lang::Rust), [RAW, ONE_LINE, keyword_holds("SELECT")]);
 }
 
 #[test]
