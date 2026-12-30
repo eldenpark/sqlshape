@@ -35,7 +35,8 @@ dist puts the changelog section with the tag's version in the release notes.
   traceable to its tag and a public build log.
 - **Apple Silicon builds on the Intel macOS runner** (`dist-workspace.toml`):
   the free arm64 pool queued the build for 15 minutes or more on the first
-  releases.
+  releases. On v0.1.5 both macOS builds had a runner within seconds and
+  finished with the Linux ones, in under 2 minutes.
 - **The CI workflow is switched off** (`gh workflow disable ci.yml`):
   `release.sh` runs the same tests and clippy before every tag, so CI only
   repeated them and took a runner. The check on the minimum Rust version
@@ -52,7 +53,9 @@ dist puts the changelog section with the tag's version in the release notes.
   rerun queues the same way. v0.1.4 waited three hours like this. It started
   minutes after two changes, and which one freed it is not known: the
   account's $0 Actions budget was raised above $0, and the other queued runs
-  were cancelled. Do both. Public-repository minutes are discounted to $0, so
+  were cancelled. Do both. v0.1.5, the first release after both changes, had
+  a runner on every job within 20 seconds of its tag and was published under
+  3 minutes after it. Public-repository minutes are discounted to $0, so
   a small budget with "stop usage" on costs nothing and keeps a ceiling. If
   it still does not start, look for a banner on the account's billing page,
   then ask GitHub Support with the run's URL.
