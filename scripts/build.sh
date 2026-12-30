@@ -34,8 +34,8 @@ if grep -q "^$msrv-" < <(rustup toolchain list 2>/dev/null); then
   step "builds on Rust $msrv, the minimum supported"
   cargo "+$msrv" check --locked --quiet --all-targets
 else
-  step "skipped: Rust $msrv is not installed (CI checks it;" \
-    "rustup toolchain install $msrv --profile minimal to check it here)"
+  step "skipped: Rust $msrv is not installed, so nothing checks it" \
+    "(rustup toolchain install $msrv --profile minimal)"
 fi
 
 step "release build"

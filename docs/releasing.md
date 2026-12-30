@@ -36,12 +36,25 @@ dist puts the changelog section with the tag's version in the release notes.
 - **Apple Silicon builds on the Intel macOS runner** (`dist-workspace.toml`):
   the free arm64 pool queued the build for 15 minutes or more on the first
   releases.
+- **The CI workflow is switched off** (`gh workflow disable ci.yml`):
+  `release.sh` runs the same tests and clippy before every tag, so CI only
+  repeated them and took a runner. The check on the minimum Rust version
+  runs only where that toolchain is installed, so install it on the machine
+  that releases. `gh workflow enable ci.yml` turns it back
+  on, for example once others send pull requests.
 
 ## When something goes wrong
 
 - **A build job waits in the queue:** leave it. Cancelling ends the release;
   if it was cancelled, `gh run rerun <run> --failed` builds only what did not
   finish and then publishes.
+- **Every job waits for hours, never given a runner:** this is the account,
+  not the workflow. It happens on Linux too, with valid labels and nothing
+  else running, so it is not the concurrency cap, the macOS pool or a matrix.
+  A $0 Actions budget shows "100%, usage blocked" but is not the cause:
+  public-repository minutes are discounted to $0 and never count against it.
+  Look for a banner on the account's billing page, then ask GitHub Support
+  with the run's URL. Rerunning does nothing; the rerun queues the same way.
 - **The release workflow is out of date with dist's config:** `release.sh`
   stops. Run `dist generate` and commit the result.
 - **A release is wrong:** release a fixed version. Never move a tag: anyone
