@@ -366,6 +366,68 @@ pub fn has_top_level_comma(s: &str, depth: i64, quote: &Quote) -> bool {
 
 /// A list keyword holding its first item: `SELECT a,`, `RETURNING a,`,
 /// `SET a = 1,`.
-pub static KW_RE: LazyLock<Regex> =
+static KW_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)^(\s*)(SELECT(?:\s+DISTINCT)?|RETURNING|SET)\b\s*(.*)$").unwrap());
+
+/// A line that opens with a list keyword: its indent, the keyword as written,
+/// what follows it, and the keyword's name for a message.
+pub struct ListKeyword<'a> {
+    pub indent: &'a str,
+    pub keyword: &'a str,
+    pub rest: &'a str,
+    pub name: String,
+}
+
+/// The list keyword `line` opens with. `SELECT DISTINCT ON (…)` is one keyword
+/// with its key list, whose parentheses may nest or quote: the items are what
+/// follows the list's closing parenthesis.
+pub fn list_keyword(line: &str) -> Option<ListKeyword<'_>> {
+    let k = KW_RE.captures(line)?;
+    let (indent, keyword) = (k.get(1)?, k.get(2)?);
+    let mut rest = k.get(3).map_or("", |m| m.as_str());
+    let mut name = keyword.as_str().split_whitespace().collect::<Vec<_>>().join(" ").to_uppercase();
+    let mut end = keyword.end();
+    if name == "SELECT DISTINCT"
+        && let Some(on) = distinct_on(rest)
+    {
+        end = line.len() - rest.len() + on;
+        rest = line[end..].trim_start();
+        name.push_str(" ON");
+    }
+    Some(ListKeyword { indent: indent.as_str(), keyword: &line[indent.end()..end], rest, name })
+}
+
+/// A `SELECT DISTINCT` line whose `ON (…)` was put on the next line, as
+/// though the key list were an item: `line` is the keyword alone and `next`
+/// opens with the list.
+pub fn distinct_on_split(line: &str, next: &str) -> bool {
+    line.split_whitespace().map(str::to_uppercase).eq(["SELECT", "DISTINCT"]) && distinct_on(next.trim_start()).is_some()
+}
+
+/// The length of `ON (…)` at the start of `rest`, through the parenthesis
+/// that closes its key list, or None when `rest` does not open with one.
+fn distinct_on(rest: &str) -> Option<usize> {
+    let after_on = rest.get(..2).filter(|on| on.eq_ignore_ascii_case("ON")).map(|_| &rest[2..])?;
+    let open = after_on.len() - after_on.trim_start().len();
+    if !after_on[open..].starts_with('(') {
+        return None;
+    }
+    let (mut depth, mut quote) = (0usize, None::<char>);
+    for (i, c) in after_on[open..].char_indices() {
+        match (quote, c) {
+            (Some(q), c) if c == q => quote = None,
+            (Some(_), _) => {}
+            (None, '\'' | '"') => quote = Some(c),
+            (None, '(') => depth += 1,
+            (None, ')') => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(2 + open + i + 1);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
 

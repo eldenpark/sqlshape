@@ -40,9 +40,27 @@ fn usage() -> ExitCode {
     ExitCode::from(2)
 }
 
+/// The flags each command takes; any other is a mistake, not a default.
+fn unknown_flag<'a>(command: &str, flags: &[&'a str]) -> Option<&'a str> {
+    let known: &[&str] = match command {
+        "check" => &["--write-baseline", "--all"],
+        "fix" => &["--write", "--stdout"],
+        _ => &[],
+    };
+    flags.iter().copied().find(|f| !known.contains(f))
+}
+
+fn help() -> ExitCode {
+    println!("{}", include_str!("main.rs").lines().take(11).map(|l| l.trim_start_matches("//!").trim_start_matches(' ')).collect::<Vec<_>>().join("\n"));
+    ExitCode::SUCCESS
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let Some(command) = args.first() else { return usage() };
+    if args[1..].iter().any(|a| a == "--help" || a == "-h") {
+        return help();
+    }
     let mut flags = Vec::new();
     let mut paths = Vec::new();
     let mut baseline: Option<PathBuf> = None;
@@ -63,13 +81,14 @@ fn main() -> ExitCode {
     if paths.is_empty() {
         paths.push(PathBuf::from("."));
     }
+    if let Some(flag) = unknown_flag(command, &flags) {
+        eprintln!("sqlshape: {command} does not take {flag}");
+        return usage();
+    }
     match command.as_str() {
         "check" => check(&paths, partial, baseline.as_deref(), &flags),
         "fix" => fixing(&paths, &flags),
-        "--help" | "-h" | "help" => {
-            println!("{}", include_str!("main.rs").lines().take(11).map(|l| l.trim_start_matches("//!").trim_start_matches(' ')).collect::<Vec<_>>().join("\n"));
-            ExitCode::SUCCESS
-        }
+        "--help" | "-h" | "help" => help(),
         "--version" | "-V" => {
             println!("sqlshape {}", env!("CARGO_PKG_VERSION"));
             ExitCode::SUCCESS

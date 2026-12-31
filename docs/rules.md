@@ -191,6 +191,12 @@ below is reported, and `fix` puts `SET` alone. `VALUES` is treated the same
 way by `fix`, which puts the keyword alone when a second row shares its line;
 `check` reports that case as [one-item-per-line](#one-item-per-line).
 
+`SELECT DISTINCT ON (…)` is one keyword with its key list, which is not an
+item: the items are what follows the list's closing parenthesis, and `fix`
+leaves the list on the `SELECT DISTINCT` line with the items below it. An
+`ON (…)` put on the line below a bare `SELECT DISTINCT` is reported, and `fix`
+joins it to the keyword's line again.
+
 ## one-condition-per-line
 
 A `WHERE`, `HAVING` or join `ON` puts a second condition on the line of the

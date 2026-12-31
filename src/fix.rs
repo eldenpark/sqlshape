@@ -9,7 +9,7 @@ use regex::Regex;
 use crate::conditions;
 use crate::lists::Lists;
 use crate::quotes::Quote;
-use crate::scan::{self, KW_RE, Lang, has_top_level_comma};
+use crate::scan::{self, Lang, has_top_level_comma};
 
 const PRIMARY_KEYWORDS: &[&str] = &[
     "INNER JOIN", "LEFT OUTER JOIN", "RIGHT OUTER JOIN", "FULL OUTER JOIN", "LEFT JOIN", "RIGHT JOIN",
@@ -123,6 +123,24 @@ fn normalize(
 
 /// One pass over a literal's SQL: flush-left, each condition on its own
 /// line, lists split and opened. The body, without its delimiters.
+/// `SELECT DISTINCT` and an `ON (…)` put on the line below it, as one line
+/// again: the key list belongs to the keyword, and the item split that follows
+/// puts the items under it.
+fn join_distinct_on(lines: Vec<String>) -> Vec<String> {
+    let mut joined: Vec<String> = Vec::with_capacity(lines.len());
+    let mut lines = lines.into_iter().peekable();
+    while let Some(line) = lines.next() {
+        match lines.peek() {
+            Some(next) if scan::distinct_on_split(&line, next) => {
+                let next = lines.next().unwrap_or_default();
+                joined.push(format!("{} {}", line.trim_end(), next.trim_start()));
+            }
+            _ => joined.push(line),
+        }
+    }
+    joined
+}
+
 fn layout(content: &str) -> String {
     let mut lines: Vec<String> = content.split('\n').map(str::to_string).collect();
     let indents: Vec<usize> =
@@ -130,17 +148,16 @@ fn layout(content: &str) -> String {
     if let Some(&m) = indents.iter().min() {
         lines = lines.into_iter().map(|l| if l.trim().is_empty() { String::new() } else { l[m..].to_string() }).collect();
     }
-    let lines: Vec<String> = break_conditions(&lines.join("\n")).split('\n').map(str::to_string).collect();
+    let lines: Vec<String> =
+        join_distinct_on(break_conditions(&lines.join("\n")).split('\n').map(str::to_string).collect());
 
     let mut state = State { lists: Lists::new(&lines.join("\n")), ..State::default() };
     let mut new_lines: Vec<String> = Vec::new();
     for ln in lines {
         let mut ln = ln;
-        if let Some(k) = KW_RE.captures(&ln).filter(|_| state.lists.at_statement_level()) {
-            let rest = k.get(3).map_or("", |m| m.as_str());
-            if !rest.is_empty() && has_top_level_comma(rest, 0, &state.quote) {
-                let (indent, keyword) = (k[1].to_string(), k[2].to_string());
-                let rest = rest.to_string();
+        if let Some(k) = scan::list_keyword(&ln).filter(|_| state.lists.at_statement_level()) {
+            if !k.rest.is_empty() && has_top_level_comma(k.rest, 0, &state.quote) {
+                let (indent, keyword, rest) = (k.indent.to_string(), k.keyword.to_string(), k.rest.to_string());
                 new_lines.push(format!("{indent}{keyword}"));
                 ln = format!("{indent}    {rest}");
             }

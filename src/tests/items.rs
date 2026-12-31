@@ -92,3 +92,30 @@ fn items_split_off_a_line_of_items_keep_its_indent() {
     let want = "SELECT\n    id,\n    name,\n    kind\nFROM t";
     assert_eq!(refix_sql("SELECT\n    id,\n    name, kind\nFROM t"), want);
 }
+
+#[test]
+fn distinct_on_stays_with_its_keyword() {
+    // Its key list is part of the keyword: the items go below it, never `ON (…)`.
+    let sql = "SELECT DISTINCT ON (o.customer_id) o.id,\n    o.placed_at\nFROM orders o";
+    assert_eq!(check_sql(sql), [(1, keyword_holds("SELECT DISTINCT ON"))]);
+    let want = "SELECT DISTINCT ON (o.customer_id)\n    o.id,\n    o.placed_at\nFROM orders o";
+    assert_eq!(refix_sql(sql), want);
+    assert_eq!(refix_sql(want), want);
+    // Keys that nest, or quote a parenthesis, end where their own parens close.
+    let want = "SELECT DISTINCT ON (lower(e.name), '(', e.kind)\n    e.id,\n    e.kind\nFROM e";
+    assert_eq!(refix_sql("SELECT DISTINCT ON (lower(e.name), '(', e.kind) e.id, e.kind\nFROM e"), want);
+    let want = "SELECT DISTINCT ON(a)\n    a,\n    b\nFROM t";
+    assert_eq!(refix_sql("SELECT DISTINCT ON(a) a, b\nFROM t"), want);
+    // Split from its keyword, as an older fix wrote it: joined again.
+    let split = "SELECT DISTINCT\n    ON (o.customer_id) o.id,\n    o.total\nFROM orders o";
+    assert_eq!(check_sql(split), [(1, "keep DISTINCT ON's key list on the SELECT DISTINCT line")]);
+    assert_eq!(refix_sql(split), "SELECT DISTINCT ON (o.customer_id)\n    o.id,\n    o.total\nFROM orders o");
+    // A column that only starts like the keyword is an item.
+    assert_eq!(refix_sql("SELECT DISTINCT one, b\nFROM t"), "SELECT DISTINCT\n    one,\n    b\nFROM t");
+}
+
+#[test]
+fn distinct_on_with_one_item_or_only_keys_may_share_a_line() {
+    assert_eq!(check_sql("SELECT DISTINCT ON (a) a\nFROM t"), []);
+    assert_eq!(check_sql("SELECT DISTINCT ON (a, b)\n    a,\n    b\nFROM t"), []);
+}

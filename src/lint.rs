@@ -5,7 +5,7 @@
 use crate::conditions;
 use crate::lists::Lists;
 use crate::quotes::Quote;
-use crate::scan::{self, KW_RE, Lang, Literal, has_top_level_comma};
+use crate::scan::{self, Lang, Literal, has_top_level_comma};
 
 /// What a finding is about. Each name is printed with its finding and is
 /// the heading of its section in docs/rules.md: keep them stable, since a
@@ -143,22 +143,25 @@ fn check_one_per_line(content: &str, base_line: usize, out: &mut Vec<Finding>) {
     let mut depth: i64 = 0;
     let mut quote = Quote::None;
     let mut lists = Lists::new(content);
-    for (offset, line) in content.split('\n').enumerate() {
+    let all: Vec<&str> = content.split('\n').collect();
+    for (offset, line) in all.iter().copied().enumerate() {
         let upper = line.trim_start().to_uppercase();
         let exempt = upper.starts_with("ORDER BY") || upper.starts_with("GROUP BY");
         let mut flagged = false;
-        if let Some(k) = KW_RE.captures(line)
+        if all.get(offset + 1).is_some_and(|next| scan::distinct_on_split(line, next)) {
+            out.push(Finding {
+                line: base_line + offset,
+                rule: Rule::KeywordAlone,
+                message: "keep DISTINCT ON's key list on the SELECT DISTINCT line",
+            });
+            flagged = true;
+        } else if let Some(k) = scan::list_keyword(line)
             && lists.at_statement_level()
+            && !k.rest.is_empty()
+            && has_top_level_comma(k.rest, 0, &quote)
         {
-            let rest = k.get(3).map_or("", |m| m.as_str());
-            if !rest.is_empty() && has_top_level_comma(rest, 0, &quote) {
-                out.push(Finding {
-                    line: base_line + offset,
-                    rule: Rule::KeywordAlone,
-                    message: keyword_message(&k[2]),
-                });
-                flagged = true;
-            }
+            out.push(Finding { line: base_line + offset, rule: Rule::KeywordAlone, message: keyword_message(&k.name) });
+            flagged = true;
         }
         let c: Vec<char> = line.chars().collect();
         let mut i = 0;

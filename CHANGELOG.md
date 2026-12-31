@@ -7,6 +7,26 @@ update your baseline in the same change.
 
 ## Unreleased
 
+**Reports and rewrites more than 0.1.5.** Run `fix` and `check` over your
+code in the change that moves to it.
+
+### Fixed
+
+- `fix` no longer splits `SELECT DISTINCT ON (…)` as though its key list were
+  the first item, which wrote `SELECT DISTINCT` alone and `ON (…)` at the head
+  of the item lines. The key list stays on the keyword's line and the items go
+  below it. A line that runs `ON(` with no space is read the same way.
+- A subcommand's `--help` or `-h` prints the help. `fix --help` used to run
+  `fix` over the current directory.
+
+### Changed
+
+- `check` reports a bare `SELECT DISTINCT` with `ON (…)` on the line below it
+  (keyword-alone), as an earlier `fix` wrote it, and `fix` joins the two lines
+  again.
+- A flag the command does not take is a usage error (exit 2). It used to be
+  ignored, so a misspelled `--write` ran a dry run.
+
 ## 0.1.5 - 2026-12-30
 
 **Rewrites more than 0.1.4; reports the same.** Run `fix` over your code in

@@ -24,6 +24,7 @@
 //! fix changed only whitespace and delimiters. Any case added anywhere is a
 //! case for those promises too.
 
+mod cli;
 mod clauses;
 mod conditions;
 mod delimiters;
