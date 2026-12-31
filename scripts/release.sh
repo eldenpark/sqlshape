@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Cut a release: bump the version, commit, tag vX.Y.Z and push, which starts
+# Cut a release: bump the version, put CHANGELOG.md's Unreleased entries
+# under the version's heading, commit, tag vX.Y.Z and push, which starts
 # .github/workflows/release.yml to build the binaries and publish the GitHub
 # Release. Without --go it checks everything and prints what it would do.
 #
@@ -47,6 +48,11 @@ git fetch --quiet --tags origin main
 [[ "$version" != "$current" ]] || fail "$version is already the version in Cargo.toml"
 [[ "$(printf '%s\n%s\n' "$current" "$version" | sort -V | tail -1)" == "$version" ]] ||
   fail "$version is lower than the current $current"
+# The notes for the release are what "## Unreleased" holds; the release
+# commit puts them under the version's own heading.
+notes=$(awk '/^## Unreleased$/ {on = 1; next} on && /^## / {exit} on && NF' CHANGELOG.md)
+[[ -n "$notes" ]] || fail "CHANGELOG.md has nothing under ## Unreleased; say what $version changes first"
+heading="## $version - $(date +%F)"
 step "releasing $current -> $version as $tag"
 
 step "build and checks"
@@ -58,6 +64,7 @@ dist generate --check > /dev/null || fail "release.yml is out of date; run dist 
 if ((!go)); then
   step "dry run; with --go it would:"
   echo "  set version = \"$version\" in Cargo.toml and Cargo.lock"
+  echo "  put CHANGELOG.md's Unreleased entries under \"$heading\""
   echo "  commit \"release: $tag\" and tag it $tag"
   echo "  push main and $tag to origin, which starts the release workflow"
   ((crates_io)) && echo "  cargo publish $version to crates.io"
@@ -69,9 +76,13 @@ sed -i.bak "0,/^version = \"$current\"/s//version = \"$version\"/" Cargo.toml &&
 cargo update --quiet -p sqlshape --offline
 [[ "$(git diff --numstat | awk '{s += $1} END {print s}')" == 2 ]] ||
   fail "the bump changed more than the two version lines; see git diff"
+step "dating the changelog: $heading"
+sed -i.bak "0,/^## Unreleased\$/s//## Unreleased\n\n$heading/" CHANGELOG.md && rm CHANGELOG.md.bak
+[[ "$(git diff --numstat CHANGELOG.md | awk '{print $1 "+" $2}')" == "2+0" ]] ||
+  fail "dating the changelog changed more than its two heading lines; see git diff"
 
 step "committing and tagging $tag"
-git commit --quiet -m "release: $tag" Cargo.toml Cargo.lock
+git commit --quiet -m "release: $tag" Cargo.toml Cargo.lock CHANGELOG.md
 git tag -a "$tag" -m "sqlshape $version"
 
 step "pushing main and $tag"
